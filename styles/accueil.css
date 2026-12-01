@@ -542,3 +542,6 @@
 #dacc-ecran.cl-pretre.torm-img .dac-livre::after { content: ""; background: var(--torm-img) center / auto 72% no-repeat, radial-gradient(circle at 40% 35%, #fffaf0, #efe2c0 60%, #cdb27a); }
 #dacc-ecran.cl-pretre.st-carto.torm-img .dac-sceau { background: var(--torm-img) center / auto 74% no-repeat, radial-gradient(circle at 40% 35%, #fffaf0, #efe2c0 60%, #cdb27a); }
 #dacc-ecran.cl-pretre.st-carto.torm-img .dac-sceau > i { display: none; }
+
+/* Journaux de bord : petite couverture de livre dans chaque vignette (nom distinct du grand grimoire « .dac-livre ») */
+#dacc-ecran .dac-vignette-livre { display: flex; align-items: center; justify-content: center; width: 64px; height: 84px; margin: 0 auto 4px; border-radius: 3px 6px 6px 3px; background: linear-gradient(90deg, #3e2412 0 8px, #6b3e1f 8px, #50301a); box-shadow: 0 3px 6px rgba(0, 0, 0, .45), inset -3px 0 6px rgba(0, 0, 0, .35); color: #e2c46a; font-size: 26px; }

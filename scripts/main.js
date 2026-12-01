@@ -683,7 +683,7 @@ class Accueil {
     const js = carnets();
     if (!js.length) return `<p class="dac-vide">Choisis le dossier des journaux de bord dans les réglages.</p>`;
     const proprietaire = (j) => game.users.filter((u) => !u.isGM && j.testUserPermission(u, "OWNER")).map((u) => u.character?.name || u.name).join(", ");
-    return `<div class="dac-galerie">${js.map((j) => `<button type="button" class="dac-vignette livre" data-dac="journal" data-id="${j.id}"><span class="dac-livre"><i class="fa-solid fa-book"></i></span><b>${esc(j.name)}</b><em>${esc(proprietaire(j) || "—")}</em><code>${j.pages.size} page(s)</code></button>`).join("")}</div>`;
+    return `<div class="dac-galerie">${js.map((j) => `<button type="button" class="dac-vignette livre" data-dac="journal" data-id="${j.id}"><span class="dac-vignette-livre"><i class="fa-solid fa-book"></i></span><b>${esc(j.name)}</b><em>${esc(proprietaire(j) || "—")}</em><code>${j.pages.size} page(s)</code></button>`).join("")}</div>`;
   }
 
   static #reglages() {

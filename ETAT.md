@@ -83,3 +83,7 @@
 
 ## v0.10.0 (en test)
 - Bouton « Réglages » (curseurs) dans la barre d'outils de gauche, sous le bouton de l'écran : chacun y règle son écran (style, habillage, tailles, animations…) ; le MJ / Gardien voit en plus les réglages de la table et la configuration avancée. Fichier `scripts/reglages.js`, commun aux écrans d'accueil.
+
+## v0.10.1 (01/12/2026)
+- Correctif signalé par Stéphane : en style **grimoire**, la page « Les journaux de bord » affichait un immense rectangle brun par-dessus les vignettes. La petite couverture de livre de chaque vignette portait la classe `dac-livre`, qui est aussi celle du grand grimoire (1240 × 740 px en position absolue en mode grimoire). Elle s'appelle maintenant `dac-vignette-livre`, avec son propre style (couverture de cuir 64 × 84, icône dorée), identique dans les deux styles.
+- Test FoundyTest (nouveau monde `test-dnd5e`, système dnd5e copié) `s-dnd-carnets.mjs` : grimoire et cartographe, 3 vignettes à petite couverture, rien de géant, mise en page OK.
