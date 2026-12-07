@@ -5,8 +5,8 @@
  * sous-titre) ; page de gauche, la chronique du jour et le portrait ; page de droite, la carte de la région avec le point
  * rouge et le trajet en pointillés ; sur la tranche, des onglets de cuir (fiche, journal de bord, compagnie, cartes en
  * vision, dernière séance, savoir, boîte à outils, et pour le MJ son bureau et la préparation). Tous les textes se règlent.
- * Module propre au monde « Le Cercle de Pierre » (habillage violet et or, comme les visuels de la Guerre des Drows).
- * Aucune animation en boucle.
+ * Un seul module pour les mondes D&D 5e de la table : « Le Cercle de Pierre » (violet et or, la Guerre des Drows)
+ * et « Aventures en Faerûn » (table du cartographe azur et or). L'habillage suit le monde (réglage « Habillage »).
  * Foundry VTT v13 / v14 — système dnd5e — magisterphamtom — MIT
  */
 
@@ -31,9 +31,12 @@ function joliNom(nom) {
 /*  Habillages et réglages                                             */
 /* ================================================================== */
 
-/** Habillage de ce module (un module par monde). */
-const HABILLAGE = "cercle";
-const habillage = () => HABILLAGE;
+/** Habillage selon le monde : réglage du MJ, sinon d'après l'identifiant ou le titre du monde. */
+function habillage() {
+  let v = ""; try { v = game.settings.get(ID, "habillage"); } catch (err) { /* pas encore enregistré */ }
+  if (v === "cercle" || v === "faerun") return v;
+  return /faerun|faerûn/i.test(`${game.world?.id ?? ""} ${game.world?.title ?? ""}`) ? "faerun" : "cercle";
+}
 
 const HABILLAGES = {
   cercle: {
@@ -65,17 +68,25 @@ const NOMS_ONGLETS = { fiche: "Ma fiche (joueur)", groupe: "Les héros (MJ)", ca
 const imagePrivee = (f) => (game.world?.id === "dans-le-maelstrom-dassignes" ? `worlds/dans-le-maelstrom-dassignes/assets/accueil/${f}` : "");
 
 function defauts() {
+  if (habillage() === "faerun") return {
+    titre: "Aventures en Faerûn", sous: "La Mine perdue de Phandalin", compagnie: "La Compagnie", coord: "Phandalin",
+    chapitre: "Chronique du jour", accroche: "La Compagnie se retrouve sur la Côte des Épées. Que chacun reprenne sa plume : le récit continue.",
+    planche: "Planche I — La Côte des Épées, d'après les cartes de Padhiver", entrer: "Entrer dans l'aventure", entrerSous: "La séance commence",
+    textes: {}, carte: "", boussole: "", torm: "", pointX: "50", pointY: "50", trajet: [], trace: true,
+    cartes: [], cartesCachees: [], cachees: [], persos: "", carnets: "", wiki: "", wikiMJ: "", positionsJoueurs: {}
+  };
   return {
     titre: "Le Cercle de Pierre", sous: "La Guerre des Drows", compagnie: "La Bande à DD", coord: "Ossington",
     chapitre: "Chronique du jour", accroche: "La Bande à DD fait halte à Ossington. Que chacun reprenne sa plume : le récit continue.",
     planche: "Planche I — Le Grand Duché, relevé de la Compagnie", entrer: "Ouvrir le chapitre", entrerSous: "La séance commence",
     textes: {}, carte: "", boussole: imagePrivee("boussole.webp"), torm: imagePrivee("torm.webp"), pointX: "50", pointY: "50", trajet: [], trace: true,
-    cartes: [], persos: "", carnets: "", wiki: "", wikiMJ: "", positionsJoueurs: {}
+    cartes: [], cartesCachees: [], cachees: [], persos: "", carnets: "", wiki: "", wikiMJ: "", positionsJoueurs: {}
   };
 }
 /** Style choisi par chaque utilisateur pour son écran : le grimoire ou la table du cartographe. */
 const STYLES = { grimoire: "Le grimoire enluminé", carto: "La table du cartographe" };
-const style = () => { try { const v = game.settings.get(ID, "style"); return STYLES[v] ? v : (game.settings.get(ID, "styleDefaut") || "grimoire"); } catch (err) { return "grimoire"; } };
+const styleHabillage = () => (habillage() === "faerun" ? "carto" : "grimoire");
+const style = () => { try { const v = game.settings.get(ID, "style"); if (STYLES[v]) return v; const d = game.settings.get(ID, "styleDefaut"); return STYLES[d] ? d : styleHabillage(); } catch (err) { return styleHabillage(); } };
 const pct = (cle, def) => { try { return (Number(game.settings.get(ID, cle)) || def) / 100; } catch (err) { return def / 100; } };
 
 /** Habillages du grimoire par classe ; « auto » prend la classe de mon personnage. */
@@ -84,12 +95,33 @@ const IDENT = { ranger: "rodeur", rodeur: "rodeur", rodeuse: "rodeur", barbarian
 function habillageClasse() {
   let v = ""; try { v = game.settings.get(ID, "classe"); } catch (err) { /* rien */ }
   if (v === "aucun") return ""; if (CLASSES[v]) return v;
+  if (habillage() === "faerun") return "";   // Faerûn garde son look azur et or, sauf choix du joueur
   const p = monPersonnage(); if (!p) return "";
   for (const k of Object.values(p.classes ?? {})) {
     const c = IDENT[sansAccent(k.system?.identifier ?? "")] ?? IDENT[sansAccent(k.name).split(/[\s(]/)[0]];
     if (c) return c;
   }
   return "";
+}
+
+/* ---------------- L'œil : étiquettes cachées (chacun chez soi, ou par le MJ pour tous les joueurs) ---------------- */
+const SOCKET = `module.${ID}`;
+const CLES_OEIL = new Set(["perso", "carnet", "compagnie", "cartes", "reglages", "resume", "savoir", "outils", "bureau", "prepa"]);
+const cleOeil = (cleDac) => ALIAS[cleDac] ?? cleDac;
+function masqueesMoi() { try { return new Set(game.settings.get(ID, "masquees") ?? []); } catch (err) { return new Set(); } }
+/** Une étiquette : à sauter, ou à montrer estompée (mise en place). */
+function vis(cleDac) {
+  const k = cleOeil(cleDac); if (!CLES_OEIL.has(k)) return { skip: false, cls: "" };
+  const gm = game.user.isGM; const moi = masqueesMoi().has(k); const tous = (config().cachees ?? []).includes(k);
+  if (!gm && tous) return { skip: true, cls: "" };
+  if (!Accueil.disposer) return { skip: moi, cls: "" };
+  const masque = gm && Accueil.oeilJoueurs ? tous : moi;
+  return { skip: false, cls: masque ? " dac-masque" : "" };
+}
+/** Les cartes de la vision : le MJ les voit toutes, les joueurs seulement celles qu'il leur montre. */
+function cartesVisibles() {
+  const c = config(); const cachees = new Set(c.cartesCachees ?? []);
+  return (c.cartes ?? []).filter((id) => game.scenes.get(id) && (game.user.isGM || !cachees.has(id)));
 }
 
 /** Disposition de mon écran (réglage client) ; à défaut, celle que le MJ a donnée aux joueurs. */
@@ -236,6 +268,7 @@ const MODULES = [
   { id: "polyglot", qui: "tous", icone: "fa-language", nom: "Polyglot", desc: "Les messages en langues que ton personnage ne parle pas restent incompréhensibles." },
   { id: "dice-so-nice", qui: "tous", icone: "fa-dice-d20", nom: "Dice So Nice", desc: "Les dés roulent en 3D (réglages : Configurer les paramètres)." },
   { id: "dossiers-caches", qui: "mj", icone: "fa-folder-closed", nom: "Masquer les dossiers de journaux", desc: "Clic droit sur un dossier de journaux pour le masquer." },
+  { id: "regie-gardien", qui: "mj", icone: "fa-clapperboard", nom: "Régie du MJ", desc: "Le conducteur de séance, les fils des aventuriers, le groupe, les ambiances.", fn: "regie" },
   { id: "monks-tokenbar", qui: "mj", icone: "fa-users-rectangle", nom: "Monk's TokenBar", desc: "Demander des jets de groupe, répartir l'expérience et le butin." }
 ];
 
@@ -256,6 +289,7 @@ function modulesDisponibles() {
     else if (m.pack) { const p = game.packs.get(m.pack); ok = !!p && (gm || p.visible !== false); }
     else if (m.fn === "calendrier") ok = !!game.modules.get(m.id)?.api?.openCalendar;
     else if (m.fn === "critique") ok = !!game.modules.get(m.id)?.api?.play;
+    else if (m.fn === "regie") ok = !!game.modules.get(m.id)?.api?.ouvrir;
     if (!ok) return;
     const action = m.outil || m.touche || m.pack || m.fn;
     (action ? (m.qui === "mj" ? r.mj : r.tous) : r.auto).push({ ...m, i, action: !!action, pourJoueurs });
@@ -273,6 +307,7 @@ async function lancerModule(i) {
     switch (m.fn) {
       case "calendrier": return game.modules.get(m.id).api.openCalendar(true);
       case "critique": return game.modules.get(m.id).api.play("critical", { name: monPersonnage()?.name ?? game.user.name, subtitle: "Démonstration" });
+      case "regie": return game.modules.get(m.id).api.ouvrir();
     }
   } catch (err) { console.error(`${ID} | ${m.nom}`, err); ui.notifications.warn(`« ${m.nom} » n'a pas pu s'ouvrir.`); }
 }
@@ -325,6 +360,7 @@ class Accueil {
   static edition = false;      // panneau « changer la bannière » (MJ)
   static disposer = false;     // mise en place (MJ)
   static sansClic = false;     // un glisser vient de finir : ignorer le clic qui suit
+  static oeilJoueurs = false;  // mise en place du MJ : l'œil cache aux joueurs (sinon sur son écran)
   static vision = null;        // { titre, scenes: [ids], i }
   static wiki = { quel: "joueur", entree: null, page: null };
 
@@ -373,6 +409,13 @@ class Accueil {
     scene.style.transform = `translate(-50%, -50%) scale(${k})`;
   }
 
+  /** Le bouton Style : en bas à gauche, chacun peut le déplacer chez soi ; un clic change de style. */
+  static #boutonStyle() {
+    const autre = style() === "carto" ? "grimoire" : "carto";
+    const p = game.settings.get(ID, "boutonStyle") ?? {}; const pos = Number.isFinite(p.x) && Number.isFinite(p.y) ? `left:${p.x}px;top:${p.y}px;` : "";
+    return `<button type="button" class="dac-style-flottant" data-dac="style" data-style="${autre}" style="${pos}" title="Passer au style « ${esc(STYLES[autre])} » (seulement chez moi) · glisser pour déplacer ce bouton"><i class="fa-solid ${autre === "carto" ? "fa-map" : "fa-book-open"}"></i> Style</button>`;
+  }
+
   static async afficher(vue = Accueil.vue) {
     Accueil.vue = vue;
     const el = Accueil.el; if (!el) return;
@@ -385,10 +428,12 @@ class Accueil {
     el.style.setProperty("--dac-onglets", String(pct("tailleOnglets", 80)));
     el.style.setProperty("--dac-livre", String(pct("tailleLivre", 100)));
     const page = vue === "accueil" ? "" : `<div class="dac-voile" data-dac="accueil"></div><article class="dac-page">${await Accueil.#page(vue)}</article>`;
-    el.innerHTML = `<div class="dac-scene">${style() === "carto" ? Accueil.#accueilCarto() : Accueil.#accueil()}${page}${Accueil.vision ? Accueil.#vision() : ""}</div>`;
+    el.innerHTML = `<div class="dac-scene">${style() === "carto" ? Accueil.#accueilCarto() : Accueil.#accueil()}${vue === "accueil" && !Accueil.vision ? Accueil.#boutonStyle() : ""}${page}${Accueil.vision ? Accueil.#vision() : ""}</div>`;
     Accueil.echelle();
     Accueil.#placer();
+    Accueil.#yeux();
     Accueil.#zoom();
+    Accueil.#ongletsGlissables();
     Accueil.#ajusterDecor();
     Accueil.#torm();
     el.querySelector(".dac-page")?.scrollTo?.(0, 0);
@@ -406,7 +451,7 @@ class Accueil {
 
     // Onglets de cuir sur la tranche du livre
     const onglets = [];
-    const onglet = (cle, val, extra = "") => { const x = T(cle, val); onglets.push({ cle, html: `<b>${x.t}</b><small>${x.s}</small>`, extra }); };
+    const onglet = (cle, val, extra = "") => { const v = vis(cle); if (v.skip) return; const x = T(cle, val); onglets.push({ cle, html: `<b>${x.t}</b><small>${x.s}</small>`, extra: extra + v.cls }); };
     if (gm) onglet("groupe", { n: ps.length });
     else if (perso) onglet("fiche", { nom: perso.name });
     if (gm) { if (carnets().length) onglet("carnets", { n: carnets().length }); }
@@ -415,8 +460,8 @@ class Accueil {
       if (j) onglet("carnet", { nouveau: nb ? `${nb} ${nb > 1 ? "pages nouvelles" : "page nouvelle"}` : j.name }, nb ? "dac-neuf" : "");
     }
     if (ps.length) onglet("compagnie", { n: ps.length });
-    if ((c.cartes ?? []).some((id) => game.scenes.get(id))) onglet("cartes");
-    else if (gm) onglets.push({ cle: "reglages", html: `<b>${T("cartes").t}</b><small>à choisir dans les réglages</small>`, extra: "dac-terne" });
+    if (cartesVisibles().length) onglet("cartes");
+    else if (gm && !vis("reglages").skip) onglets.push({ cle: "reglages", html: `<b>${T("cartes").t}</b><small>à choisir dans les réglages</small>`, extra: "dac-terne" + vis("reglages").cls });
     if (outilResume()) onglet("resume");
     if (c.wiki && game.folders.get(c.wiki)) onglet("savoir");
     const d = modulesDisponibles(); const nbOutils = d.tous.length + d.mj.length;
@@ -473,7 +518,7 @@ class Accueil {
     const autre = style() === "carto" ? "grimoire" : "carto";
     return `${game.user.isGM ? `<button type="button" class="dac-editer" data-dac="editer" title="Changer les textes"><i class="fa-solid fa-pen"></i></button>` : ""}
       <button type="button" class="dac-editer dac-bouton-disposer${Accueil.disposer ? " actif" : ""}" data-dac="disposer" title="Disposer mon écran : déplacer les éléments (seulement chez moi)"><i class="fa-solid fa-up-down-left-right"></i></button>
-      <button type="button" class="dac-editer dac-bouton-style" data-dac="style" data-style="${autre}" title="Passer au style « ${esc(STYLES[autre])} » (seulement chez moi)"><i class="fa-solid ${autre === "carto" ? "fa-map" : "fa-book-open"}"></i></button>`;
+`;
   }
 
   /** Bandeau de mise en place : chacun dispose son propre écran ; le MJ peut donner sa disposition aux joueurs. */
@@ -481,8 +526,10 @@ class Accueil {
     if (!Accueil.disposer) return "";
     const gm = game.user.isGM; const st = style();
     const joueurs = Object.keys(config().positionsJoueurs?.[st] ?? {}).length;
-    return `<div class="dac-bandeau"><span><b>Disposer mon écran</b> · fais glisser ${quoi} pour les placer · cela ne change que ton écran${gm ? " ; les tailles se règlent dans Configurer les paramètres › Accueil (chacun pour soi)" : ""}</span>
-      <span class="dac-actions"><button type="button" class="dac-bouton" data-dac="pos-defaut">Places d'origine</button>
+    return `<div class="dac-bandeau"><span><b>Disposer mon écran</b> · fais glisser ${quoi} pour les placer · l'œil cache une étiquette ${gm && Accueil.oeilJoueurs ? "<b>à tous les joueurs</b>" : "sur ton écran"} · cela ne change que ton écran${gm ? " ; les tailles se règlent dans Configurer les paramètres › Accueil (chacun pour soi)" : ""}</span>
+      <span class="dac-actions">${gm ? `<button type="button" class="dac-bouton${Accueil.oeilJoueurs ? " actif" : ""}" data-dac="oeil-mode" title="Ce que fait l'œil des étiquettes"><i class="fa-solid ${Accueil.oeilJoueurs ? "fa-users" : "fa-user"}"></i> L'œil : ${Accueil.oeilJoueurs ? "pour les joueurs" : "pour mon écran"}</button>` : ""}
+      ${gm && Accueil.oeilJoueurs ? `<button type="button" class="dac-bouton" data-dac="oeil-tous">Tout montrer aux joueurs</button>` : `<button type="button" class="dac-bouton" data-dac="oeil-moi">Tout réafficher</button>`}
+      <button type="button" class="dac-bouton" data-dac="pos-defaut">Places d'origine</button>
       ${gm ? `<button type="button" class="dac-bouton" data-dac="pos-joueurs"><i class="fa-solid fa-users"></i> Donner ma disposition aux joueurs</button>${joueurs ? `<button type="button" class="dac-bouton" data-dac="pos-joueurs-vider">Rendre aux joueurs les places d'origine</button>` : ""}` : ""}
       <button type="button" class="dac-bouton principal" data-dac="disposer"><i class="fa-solid fa-check"></i> Terminer</button></span></div>`;
   }
@@ -497,10 +544,11 @@ class Accueil {
     /** Un fanion : hampe dorée, drap à pointes, icône, petit titre, titre, ligne d'aide. */
     const fanion = (cle, x, y, contenu, { r = 0, icone = "", extra = "" } = {}) => {
       const drap = h.draps[n++ % h.draps.length];
+      const v = vis(cle); if (v.skip) return ""; extra += v.cls;
       return `<button type="button" class="dac-fanion ${extra}" data-dac="${cle}" style="left:${x}px;top:${y}px;--r:${r}deg;--drap:${drap}">
         <i class="dac-hampe"></i><span class="dac-drap">${icone ? `<i class="fa-solid ${icone} dac-ico"></i>` : ""}${contenu}</span></button>`;
     };
-    const plaque = (cle, x, y, contenu, extra = "") => `<button type="button" class="dac-plaque ${extra}" data-dac="${cle}" style="left:${x}px;top:${y}px">${contenu}</button>`;
+    const plaque = (cle, x, y, contenu, extra = "") => { const v = vis(cle); if (v.skip) return ""; return `<button type="button" class="dac-plaque ${extra}${v.cls}" data-dac="${cle}" style="left:${x}px;top:${y}px">${contenu}</button>`; };
 
     // Colonne de gauche : ma fiche (le groupe pour le MJ), mon journal, la Compagnie, les cartes
     let fiche;
@@ -523,7 +571,7 @@ class Accueil {
       if (j) carnet = fanion("carnet", 215, 235, `<small>Mon</small><b>${T("carnet").t}</b><span>${T("carnet", { nouveau: j.name }).s}</span>${nb ? `<span class="dac-nouveau">${nb} ${nb > 1 ? "pages nouvelles" : "page nouvelle"}</span>` : ""}`, { r: 2, icone: "fa-book-open", extra: "dac-carnet" });
     }
     const compagnie = ps.length ? fanion("compagnie", 40, 545, `<small>Les héros</small><b>${T("compagnie").t}</b><span>${T("compagnie", { n: ps.length }).s}</span>`, { r: 1.5, icone: "fa-shield-halved" }) : "";
-    const lesCartes = (c.cartes ?? []).filter((id) => game.scenes.get(id));
+    const lesCartes = cartesVisibles();
     const cartes = lesCartes.length ? fanion("cartes", 215, 575, `<small>Cartographie</small><b>${T("cartes").t}</b><span>${T("cartes").s}</span>`, { r: -2, icone: "fa-map" })
       : gm ? fanion("reglages", 215, 575, `<small>Cartographie</small><b>${T("cartes").t}</b><span>À choisir dans les réglages</span>`, { r: -2, icone: "fa-map", extra: "dac-terne" }) : "";
 
@@ -676,6 +724,12 @@ class Accueil {
   static #compagnie() {
     const ps = personnages();
     if (!ps.length) return `<p class="dac-vide">Aucun personnage joueur.</p>`;
+    if (!game.user.isGM) {
+      const moi = monPersonnage(); const autres = ps.filter((a) => a.id !== moi?.id);
+      if (!autres.length) return `<p class="dac-vide">Tu voyages seul pour l'instant.</p>`;
+      const joueur = (a) => { const parPerso = game.users.filter((u) => !u.isGM && u.character?.id === a.id); return (parPerso.length ? parPerso : game.users.filter((u) => !u.isGM && a.testUserPermission(u, "OWNER"))).map((u) => u.name).join(", "); };
+      return `<p class="dac-sous">Tes compagnons de route. Un clic sur un portrait l'ouvre en grand.</p><div class="dac-galerie">${autres.map((a) => { const st = stats(a); const j = joueur(a); return `<button type="button" class="dac-vignette" data-dac="portrait" data-id="${a.id}"><img src="${esc(a.img)}" alt=""><b>${esc(a.name)}</b><em>${esc([st.espece, st.classes].filter(Boolean).join(" · "))}</em><code>Niv. ${st.niv}${j ? ` · joué par ${esc(j)}` : ""}</code></button>`; }).join("")}</div>`;
+    }
     return `<div class="dac-galerie">${ps.map((a) => { const s = stats(a); return `<button type="button" class="dac-vignette" data-dac="acteur" data-id="${a.id}"><img src="${esc(a.img)}" alt=""><b>${esc(a.name)}</b><em>${esc([s.espece, s.classes].filter(Boolean).join(" · "))}</em><code>Niv. ${s.niv} · PV ${s.pv}${s.pvMax ? `/${s.pvMax}` : ""} · CA ${s.ca}</code></button>`; }).join("")}</div>`;
   }
 
@@ -711,16 +765,17 @@ class Accueil {
       <div class="dac-textes">${Object.keys(ONGLETS).map((k) => `<span>${esc(NOMS_ONGLETS[k])}</span><input type="text" data-dac-texte="${k}.t" value="${esc(c.textes?.[k]?.t ?? "")}" placeholder="${esc(ONGLETS[k].t)}"><input type="text" data-dac-texte="${k}.s" value="${esc(c.textes?.[k]?.s ?? "")}" placeholder="${esc(ONGLETS[k].s)}">`).join("")}</div>
       <h3>Les cartes (onglets de la vision)</h3>
       <p class="dac-consigne">Les joueurs les voient sans changer de scène : ne coche que celles qu'ils peuvent connaître.</p>
-      <div class="dac-cartes-liste">${scenes.map((s) => `<label><input type="checkbox" data-dac-carte="${s.id}" ${c.cartes.includes(s.id) ? "checked" : ""}> ${esc(lieu(s))}</label>`).join("")}</div>
+      <p class="dac-consigne">Les cartes cochées s'affichent dans l'ordre de leurs onglets (le MJ les range en les faisant glisser dans la vision). « Cachée » : le MJ la voit, pas les joueurs.</p>
+      <div class="dac-cartes-liste">${[...c.cartes.map((id) => game.scenes.get(id)).filter(Boolean), ...scenes.filter((s) => !c.cartes.includes(s.id))].map((s) => `<label><input type="checkbox" data-dac-carte="${s.id}" ${c.cartes.includes(s.id) ? "checked" : ""}> ${esc(lieu(s))}${c.cartes.includes(s.id) ? ` <span class="dac-cachee-choix"><input type="checkbox" data-dac-cachee="${s.id}" ${(c.cartesCachees ?? []).includes(s.id) ? "checked" : ""} aria-label="Cachée aux joueurs"> cachée</span>` : ""}</label>`).join("")}</div>
       <div class="dac-actions"><button type="button" class="dac-bouton" data-dac="deviner"><i class="fa-solid fa-wand-magic-sparkles"></i> Retrouver d'après les noms</button><button type="button" class="dac-bouton principal" data-dac="enregistrer"><i class="fa-solid fa-floppy-disk"></i> Enregistrer</button></div><p class="dac-message"></p>`;
   }
 
   /* ---------------- La vision (une scène dans un encadré) ---------------- */
 
-  static ouvrirVision(titre, scenes) {
+  static ouvrirVision(titre, scenes, source = "") {
     const ids = scenes.filter((id) => game.scenes.get(id));
     if (!ids.length) return ui.notifications.warn("Aucune carte à montrer : vois les réglages de l'écran d'accueil.");
-    Accueil.vision = { titre, scenes: ids, i: 0 };
+    Accueil.vision = { titre, scenes: ids, i: 0, source };
     Accueil.afficher();
   }
 
@@ -729,11 +784,13 @@ class Accueil {
   static #vision() {
     const v = Accueil.vision;
     const s = game.scenes.get(v.scenes[v.i]); if (!s) return "";
-    const onglets = v.scenes.length > 1 ? `<div class="dac-onglets">${v.scenes.map((id, i) => `<button type="button" data-dac="onglet" data-i="${i}" class="${i === v.i ? "on" : ""}">${esc(joliNom(game.scenes.get(id)?.navName || game.scenes.get(id)?.name))}</button>`).join("")}</div>` : "";
+    const gm = game.user.isGM; const cachees = new Set(config().cartesCachees ?? []);
+    const onglets = v.scenes.length > 1 ? `<div class="dac-onglets${gm && v.source === "cartes" ? " rangeables" : ""}">${v.scenes.map((id, i) => `<button type="button" data-dac="onglet" data-i="${i}" class="${i === v.i ? "on" : ""}${gm && cachees.has(id) ? " cachee" : ""}"${gm && v.source === "cartes" ? ' draggable="true"' : ""}>${gm && cachees.has(id) ? '<i class="fa-solid fa-eye-slash"></i> ' : ""}${esc(joliNom(game.scenes.get(id)?.navName || game.scenes.get(id)?.name))}</button>`).join("")}</div>` : "";
+    const montrerBtn = gm && (config().cartes ?? []).includes(s.id) ? `<button type="button" class="dac-bouton" data-dac="carte-cachee" data-scene="${s.id}"><i class="fa-solid ${cachees.has(s.id) ? "fa-eye-slash" : "fa-eye"}"></i> ${cachees.has(s.id) ? "Cachée aux joueurs" : "Montrée aux joueurs"}</button>` : "";
     return `<div class="dac-vision-voile" data-dac="fermer-vision"></div><div class="dac-vision">
       <div class="dac-vision-tete"><b>${esc(v.titre)}</b><span>vue sans quitter la table</span></div>${onglets}
       <div class="dac-vision-cadre">${Accueil.#plateau(s)}</div>
-      <div class="dac-vision-pied"><span>Molette : zoom · glisser : déplacer · double-clic : recentrer</span>
+      <div class="dac-vision-pied"><span>Molette : zoom · glisser : déplacer · double-clic : recentrer · clic : ping${gm ? " · Maj+clic : ouvrir chez les joueurs" : ""}${gm && v.source === "cartes" && v.scenes.length > 1 ? " · glisse un onglet pour ranger les cartes" : ""}</span>${montrerBtn}
         ${game.user.isGM ? `<button type="button" class="dac-bouton" data-dac="amener" data-scene="${s.id}"><i class="fa-solid fa-people-arrows"></i> Amener les joueurs</button>` : ""}
         <button type="button" class="dac-bouton" data-dac="aller" data-scene="${s.id}">Aller sur la scène (pour moi seul)</button>
         <button type="button" class="dac-bouton principal" data-dac="fermer-vision">Fermer</button></div></div>`;
@@ -777,6 +834,80 @@ class Accueil {
     cadre.addEventListener("pointermove", (ev) => { if (prise) { v.x = ev.clientX - prise.x; v.y = ev.clientY - prise.y; appliquer(); } });
     cadre.addEventListener("pointerup", () => { prise = null; });
     cadre.addEventListener("dblclick", () => { v.s = 1; v.x = 0; v.y = 0; appliquer(); });
+    // Ping : un clic (sans glisser) montre l'endroit à tous ceux qui regardent cette carte ; Maj+clic (MJ) l'ouvre chez tous les joueurs.
+    let dep = null; let att = null;
+    cadre.addEventListener("pointerdown", (ev) => { if (ev.button === 0) dep = { x: ev.clientX, y: ev.clientY, maj: ev.shiftKey }; });
+    cadre.addEventListener("pointerup", (ev) => {
+      const d = dep; dep = null;
+      if (!d || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 6) return;
+      const sous = document.elementFromPoint(ev.clientX, ev.clientY);
+      if (sous?.closest?.(".dac-tuile.active, button")) return;
+      const r = pl.getBoundingClientRect();
+      const fx = (ev.clientX - r.left) / r.width; const fy = (ev.clientY - r.top) / r.height;
+      if (!(fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)) return;
+      clearTimeout(att); att = setTimeout(() => Accueil.ping(fx, fy, d.maj), 250);
+    });
+    cadre.addEventListener("dblclick", () => clearTimeout(att));
+  }
+
+  /* ---------------- Pings et rangement des cartes ---------------- */
+
+  static ping(fx, fy, montrer = false) {
+    const v = Accueil.vision; const scene = v?.scenes[v.i]; if (!scene) return;
+    const data = { type: "ping", scene, fx, fy, couleur: game.user.color?.css ?? String(game.user.color ?? "#d4af37"), nom: game.user.name, gm: game.user.isGM, montrer: !!(montrer && game.user.isGM), titre: v.titre, scenes: v.scenes };
+    Accueil.poserPing(data);
+    game.socket.emit(SOCKET, data);
+    if (data.montrer) ui.notifications.info("Carte ouverte chez tous les joueurs, avec le ping.");
+  }
+
+  static async recevoir(data) {
+    if (data?.type !== "ping") return;
+    if (data.montrer && !game.user.isGM) {
+      const cachees = new Set(config().cartesCachees ?? []);
+      const scenes = (data.scenes ?? [data.scene]).filter((id) => game.scenes.get(id) && (id === data.scene || !cachees.has(id)));   // les cartes cachées restent cachées, sauf celle que le MJ montre
+      const v = Accueil.vision;
+      if (!Accueil.el || !v || v.scenes[v.i] !== data.scene) {
+        if (!Accueil.el) Accueil.ouvrir();
+        Accueil.vision = { titre: data.titre || "Les cartes", scenes: scenes.length ? scenes : [data.scene], i: Math.max(0, scenes.indexOf(data.scene)), source: "" };
+        await Accueil.afficher();
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+    Accueil.poserPing(data);
+  }
+
+  static poserPing({ scene, fx, fy, couleur, nom, gm }) {
+    const v = Accueil.vision; if (!v || v.scenes[v.i] !== scene) return;
+    const pl = Accueil.el?.querySelector(".dac-vision-cadre .dac-plateau"); if (!pl) return;
+    const m = document.createElement("div");
+    m.className = `dac-ping${gm ? " gm" : ""}`;
+    m.style.left = `${(fx * 100).toFixed(3)}%`; m.style.top = `${(fy * 100).toFixed(3)}%`;
+    m.style.setProperty("--dac-ping", couleur || "#d4af37");
+    m.innerHTML = `<i></i><i></i><b></b><span>${esc(nom)}</span>`;
+    pl.appendChild(m);
+    setTimeout(() => m.remove(), gm ? 4500 : 3000);
+  }
+
+  /** Le MJ range les onglets des cartes en les faisant glisser (ordre enregistré pour tout le monde). */
+  static #ongletsGlissables() {
+    const zone = Accueil.el?.querySelector(".dac-onglets.rangeables"); if (!zone || !game.user.isGM) return;
+    let de = null;
+    for (const b of zone.querySelectorAll("button[draggable]")) {
+      b.addEventListener("dragstart", (ev) => { de = Number(b.dataset.i); ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", `dac-onglet:${de}`); });
+      b.addEventListener("dragover", (ev) => { if (de === null) return; ev.preventDefault(); const r = b.getBoundingClientRect(); const apres = ev.clientX > r.left + r.width / 2; b.classList.toggle("avant", !apres); b.classList.toggle("apres", apres); });
+      b.addEventListener("dragleave", () => b.classList.remove("avant", "apres"));
+      b.addEventListener("drop", async (ev) => {
+        ev.preventDefault(); b.classList.remove("avant", "apres"); if (de === null) return;
+        const vers = Number(b.dataset.i); const r = b.getBoundingClientRect(); const apres = ev.clientX > r.left + r.width / 2;
+        const v = Accueil.vision; const courante = v.scenes[v.i]; const l = [...v.scenes]; const [x] = l.splice(de, 1);
+        let k = vers + (apres ? 1 : 0); if (de < k) k--; l.splice(k, 0, x); de = null;
+        v.scenes = l; v.i = Math.max(0, l.indexOf(courante));
+        const reste = (config().cartes ?? []).filter((id) => !l.includes(id));
+        await enregistrer({ cartes: [...l, ...reste] });
+        return Accueil.afficher();
+      });
+      b.addEventListener("dragend", () => { de = null; zone.querySelectorAll(".avant, .apres").forEach((e) => e.classList.remove("avant", "apres")); });
+    }
   }
 
   /* ---------------- Glisser (MJ) ---------------- */
@@ -788,8 +919,42 @@ class Accueil {
     scene.classList.toggle("dac-disposer", !!Accueil.disposer);
   }
 
+  /** En mise en place : un œil sur chaque étiquette pour la cacher (chez moi, ou aux joueurs pour le MJ). */
+  static #yeux() {
+    if (!Accueil.disposer) return;
+    const scene = Accueil.el?.querySelector(".dac-scene"); if (!scene) return;
+    for (const e of scene.querySelectorAll(BLOCS)) {
+      const k = cleBloc(e); if (!CLES_OEIL.has(k)) continue;
+      const cache = e.classList.contains("dac-masque");
+      const b = document.createElement("button"); b.type = "button"; b.className = `dac-oeil-bloc${cache ? " cache" : ""}`; b.dataset.dac = "oeil"; b.dataset.cle = k;
+      b.title = cache ? "Caché : cliquer pour le remettre" : (game.user.isGM && Accueil.oeilJoueurs ? "Cacher aux joueurs" : "Cacher sur mon écran");
+      b.innerHTML = `<i class="fa-solid ${cache ? "fa-eye-slash" : "fa-eye"}"></i>`;
+      e.appendChild(b);
+    }
+  }
+
+  static #glisserStyle(ev) {
+    const bt = ev.target.closest?.(".dac-style-flottant"); if (!bt || ev.button !== 0) return false;
+    const scene = Accueil.el.querySelector(".dac-scene"); const k = scene.getBoundingClientRect().width / W || 1;
+    const x0 = ev.clientX; const y0 = ev.clientY; const l0 = bt.offsetLeft; const t0 = bt.offsetTop; let bouge = false; let x = l0; let y = t0;
+    const bouger = (e) => {
+      if (!bouge && Math.hypot(e.clientX - x0, e.clientY - y0) < 5) return; bouge = true;
+      x = Math.round(Math.min(W - 60, Math.max(0, l0 + (e.clientX - x0) / k))); y = Math.round(Math.min(H - 30, Math.max(0, t0 + (e.clientY - y0) / k)));
+      bt.style.left = `${x}px`; bt.style.top = `${y}px`; bt.style.bottom = "auto";
+    };
+    const lacher = async () => {
+      window.removeEventListener("pointermove", bouger); window.removeEventListener("pointerup", lacher);
+      if (!bouge) return;
+      Accueil.sansClic = true; setTimeout(() => { Accueil.sansClic = false; }, 300);
+      await game.settings.set(ID, "boutonStyle", { x, y });
+    };
+    window.addEventListener("pointermove", bouger); window.addEventListener("pointerup", lacher);
+    return true;
+  }
+
   static #glisserBloc(ev) {
-    if (!Accueil.disposer || ev.button !== 0 || ev.target.closest(".dac-editer, .dac-bandeau, .dac-point, .dac-edition")) return;
+    if (Accueil.#glisserStyle(ev)) return;
+    if (!Accueil.disposer || ev.button !== 0 || ev.target.closest(".dac-editer, .dac-bandeau, .dac-point, .dac-edition, .dac-oeil-bloc")) return;
     const scene = Accueil.el.querySelector(".dac-scene");
     const bloc = [...scene.querySelectorAll(BLOCS)].find((b) => b.contains(ev.target)); if (!bloc) return;
     const k = scene.getBoundingClientRect().width / W || 1;
@@ -876,7 +1041,7 @@ class Accueil {
     if (b.tagName === "SELECT") return;
     const a = b.dataset.dac;
     // En mise en place, les fanions ne s'ouvrent pas (seuls les boutons du bandeau et du crayon marchent)
-    if (Accueil.disposer && b.closest(".dac-onglet, .dac-signet, .dac-miniature, .dac-fanion, .dac-plaque") && !["disposer", "pos-defaut"].includes(a)) return;
+    if (Accueil.disposer && b.closest(".dac-onglet, .dac-signet, .dac-miniature, .dac-fanion, .dac-plaque") && !["disposer", "pos-defaut", "oeil"].includes(a)) return;
     ev.preventDefault(); ev.stopPropagation();
     const c = config();
     switch (a) {
@@ -886,9 +1051,23 @@ class Accueil {
       case "groupe": case "compagnie": return Accueil.afficher("compagnie");
       case "aucun": return ui.notifications.info("Le MJ attribue les personnages dans la configuration des joueurs.");
       case "acteur": return Accueil.#ouvrirActeur(game.actors.get(b.dataset.id));
+      case "portrait": { const p = game.actors.get(b.dataset.id); if (!p) return; const st = stats(p); return new foundry.applications.apps.ImagePopout({ src: p.img, window: { title: [p.name, st.classes].filter(Boolean).join(" — ") } }).render(true); }
+      case "oeil": {
+        const k = b.dataset.cle; if (!CLES_OEIL.has(k)) return;
+        if (game.user.isGM && Accueil.oeilJoueurs) { const l = new Set(c.cachees ?? []); l.has(k) ? l.delete(k) : l.add(k); await enregistrer({ cachees: [...l] }); }
+        else { const l = masqueesMoi(); l.has(k) ? l.delete(k) : l.add(k); await game.settings.set(ID, "masquees", [...l]); }
+        return Accueil.afficher();
+      }
+      case "oeil-mode": if (!game.user.isGM) return; Accueil.oeilJoueurs = !Accueil.oeilJoueurs; return Accueil.afficher();
+      case "oeil-tous": if (!game.user.isGM) return; await enregistrer({ cachees: [] }); return Accueil.afficher();
+      case "oeil-moi": await game.settings.set(ID, "masquees", []); return Accueil.afficher();
+      case "carte-cachee": {
+        if (!game.user.isGM) return; const id = b.dataset.scene; const l = new Set(c.cartesCachees ?? []); l.has(id) ? l.delete(id) : l.add(id);
+        await enregistrer({ cartesCachees: [...l] }); return Accueil.afficher();
+      }
       case "carnet": { const j = monCarnet(monPersonnage()); if (!j) return; j.sheet.render(true); await Accueil.marquerVu(j); return Accueil.afficher(); }
       case "journal": return game.journal.get(b.dataset.id)?.sheet.render(true);
-      case "cartes": return Accueil.ouvrirVision("Les cartes", c.cartes);
+      case "cartes": return Accueil.ouvrirVision("Les cartes", cartesVisibles(), "cartes");
       case "onglet": Accueil.vision.i = Number(b.dataset.i); return Accueil.afficher();
       case "tuile": return Accueil.#tuile(b.dataset.scene, b.dataset.tuile);
       case "fermer-vision": return Accueil.fermerVision();
@@ -907,7 +1086,7 @@ class Accueil {
         v.has(k) ? v.delete(k) : v.add(k);
         await game.settings.set(ID, "outilsJoueurs", [...v]); return Accueil.afficher();
       }
-      case "disposer": Accueil.disposer = !Accueil.disposer; Accueil.edition = false; return Accueil.afficher("accueil");
+      case "disposer": Accueil.disposer = !Accueil.disposer; Accueil.edition = false; if (!Accueil.disposer) Accueil.oeilJoueurs = false; return Accueil.afficher("accueil");
       case "pos-defaut": { const d = foundry.utils.deepClone(game.settings.get(ID, "dispo") ?? {}); d[style()] = {}; await game.settings.set(ID, "dispo", d); return Accueil.afficher(); }
       case "pos-joueurs": {
         if (!game.user.isGM) return;
@@ -953,7 +1132,9 @@ class Accueil {
       case "enregistrer": {
         const r = Accueil.el; const maj = {};
         for (const i of r.querySelectorAll("[data-dac-reglage]")) maj[i.dataset.dacReglage] = i.value;
-        maj.cartes = [...r.querySelectorAll("[data-dac-carte]")].filter((i) => i.checked).map((i) => i.dataset.dacCarte);
+        const coches = [...r.querySelectorAll("[data-dac-carte]")].filter((i) => i.checked).map((i) => i.dataset.dacCarte);
+        maj.cartes = [...(c.cartes ?? []).filter((id) => coches.includes(id)), ...coches.filter((id) => !(c.cartes ?? []).includes(id))];
+        maj.cartesCachees = [...r.querySelectorAll("[data-dac-cachee]")].filter((i) => i.checked).map((i) => i.dataset.dacCachee).filter((id) => maj.cartes.includes(id));
         maj.textes = {};
         for (const i of r.querySelectorAll("[data-dac-texte]")) { const [k, ch] = i.dataset.dacTexte.split("."); if (i.value.trim()) (maj.textes[k] ??= {})[ch] = i.value.trim(); }
         await enregistrer(maj);
@@ -996,7 +1177,7 @@ Hooks.once("init", () => {
   const redessiner = () => { if (Accueil.el) Accueil.afficher(); };
   game.settings.register(ID, "styleDefaut", {
     name: "Style de l'accueil par défaut", hint: "Le style que voient les joueurs tant qu'ils n'en ont pas choisi un (bouton en haut de l'écran d'accueil).",
-    scope: "world", config: true, type: String, default: "grimoire", choices: STYLES, onChange: redessiner
+    scope: "world", config: true, type: String, default: "", choices: { "": "Selon l'habillage (grimoire au Cercle, cartographe à Faerûn)", ...STYLES }, onChange: redessiner
   });
   game.settings.register(ID, "style", {
     name: "Mon style d'accueil", hint: "Le grimoire enluminé ou la table du cartographe, pour ton écran seulement.",
@@ -1004,7 +1185,7 @@ Hooks.once("init", () => {
   });
   game.settings.register(ID, "classe", {
     name: "Habillage de mon accueil", hint: "Pour le grimoire comme pour la table du cartographe. Par défaut, celui de la classe de ton personnage (rôdeur, barbare, ensorceleur, barde, prêtre). Pour ton écran seulement.",
-    scope: "client", config: true, type: String, default: "", choices: { "": "Selon la classe de mon personnage", aucun: "Aucun (violet et or)", ...CLASSES }, onChange: redessiner
+    scope: "client", config: true, type: String, default: "", choices: { "": "Selon la classe de mon personnage (au Cercle de Pierre)", aucun: "Aucun (couleurs du monde)", ...CLASSES }, onChange: redessiner
   });
   game.settings.register(ID, "animations", {
     name: "Animations de l'accueil", hint: "Feuilles qui tombent, sang qui coule, éclairs, notes qui s'envolent, lumière sacrée. Pour ton écran seulement.",
@@ -1023,6 +1204,13 @@ Hooks.once("init", () => {
     scope: "client", config: true, type: Number, range: { min: 40, max: 130, step: 5 }, default: 80, onChange: redessiner
   });
   game.settings.register(ID, "dispo", { scope: "client", config: false, type: Object, default: {}, onChange: redessiner });
+  game.settings.register(ID, "masquees", { scope: "client", config: false, type: Array, default: [], onChange: redessiner });
+  game.settings.register(ID, "boutonStyle", { scope: "client", config: false, type: Object, default: {} });
+  game.settings.register(ID, "macroCreee", { scope: "world", config: false, type: Boolean, default: false });
+  game.settings.register(ID, "habillage", {
+    name: "Habillage", hint: "Le Cercle de Pierre (violet et or, la Guerre des Drows) ou Aventures en Faerûn (table du cartographe azur et or). Automatique : d'après le nom du monde.",
+    scope: "world", config: true, type: String, default: "", choices: { "": "Automatique (d'après le monde)", cercle: "Le Cercle de Pierre", faerun: "Aventures en Faerûn" }, onChange: redessiner
+  });
   game.keybindings.register(ID, "basculer", { name: "Ouvrir / fermer l'écran d'accueil", editable: [{ key: "KeyU", modifiers: ["Alt"] }], onDown: () => { Accueil.basculer(); return true; } });
 });
 
@@ -1037,6 +1225,18 @@ Hooks.once("ready", async () => {
       try { await game.settings.set(ID, "config", { ...defauts(), ...deviner(), ...c, initialise: true }); } catch (err) { console.error(`${ID} | premier réglage`, err); }
     }
   }
+  game.socket.on(SOCKET, (d) => { Accueil.recevoir(d).catch((err) => console.error(`${ID} | ping`, err)); });
+  if (game.user === game.users.activeGM && !game.settings.get(ID, "macroCreee")) {
+    try {
+      const nom = "Écran d'accueil";
+      const command = `// Ouvre ou ferme l'écran d'accueil (MJ et joueurs)\nconst api = game.modules.get("${ID}")?.api;\nif (!api) return ui.notifications.warn("Écran d'accueil : module inactif.");\napi.basculer();`;
+      if (!game.macros.find((m) => m.name === nom)) {
+        const dossier = game.folders.find((f) => f.type === "Macro" && f.name === "Outils de la table") ?? await Folder.create({ name: "Outils de la table", type: "Macro", color: "#c9a227" });
+        await Macro.create({ name: nom, type: "script", img: `modules/${ID}/assets/macro-accueil.svg`, command, folder: dossier.id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER } });
+      }
+      await game.settings.set(ID, "macroCreee", true);
+    } catch (err) { console.error(`${ID} | macro de l'écran d'accueil`, err); }
+  }
   const mod = game.modules.get(ID);
   if (mod) mod.api = { ouvrir: (vue) => Accueil.ouvrir(vue), fermer: () => Accueil.fermer(), basculer: () => Accueil.basculer(), vision: (titre, scenes) => { Accueil.ouvrir(); Accueil.ouvrirVision(titre, scenes); } };
   if (game.settings.get(ID, "ecranAccueil")) Accueil.ouvrir();
@@ -1044,8 +1244,8 @@ Hooks.once("ready", async () => {
 
 Hooks.on("getSceneControlButtons", (controls) => {
   const outils = controls?.tokens?.tools; if (!outils) return;
-  outils["dnd5e-accueil-cercle-de-pierre-bouton"] = { name: "dnd5e-accueil-cercle-de-pierre-bouton", title: "Le grimoire (écran d'accueil)", icon: "fa-solid fa-book-open", order: 86, toggle: true, visible: true, active: !!Accueil.el, onChange: (event, on) => (on ? Accueil.ouvrir() : Accueil.fermer()) };
-  outils["dnd5e-accueil-cercle-de-pierre-reglages"] = { name: "dnd5e-accueil-cercle-de-pierre-reglages", title: "Réglages du grimoire", icon: "fa-solid fa-sliders", order: 88, button: true, visible: true, onChange: () => ouvrirReglages({ id: ID, titre: "Réglages du grimoire", couleur: "#c9a227", icone: "fa-solid fa-book-open" }) };
+  outils["dnd5e-accueil-cercle-de-pierre-bouton"] = { name: "dnd5e-accueil-cercle-de-pierre-bouton", title: "L'écran d'accueil", icon: habillage() === "faerun" ? "fa-solid fa-map-location-dot" : "fa-solid fa-book-open", order: 86, toggle: true, visible: true, active: !!Accueil.el, onChange: (event, on) => (on ? Accueil.ouvrir() : Accueil.fermer()) };
+  outils["dnd5e-accueil-cercle-de-pierre-reglages"] = { name: "dnd5e-accueil-cercle-de-pierre-reglages", title: "Réglages de l'écran d'accueil", icon: "fa-solid fa-sliders", order: 88, button: true, visible: true, onChange: () => ouvrirReglages({ id: ID, titre: "Réglages de l'écran d'accueil", couleur: "#c9a227", icone: "fa-solid fa-book-open" }) };
 });
 
 window.addEventListener("resize", foundry.utils.debounce(() => { if (Accueil.el) Accueil.vision ? Accueil.afficher() : Accueil.echelle(); }, 200));
