@@ -87,3 +87,14 @@
 ## v0.10.1 (01/12/2026)
 - Correctif signalé par Stéphane : en style **grimoire**, la page « Les journaux de bord » affichait un immense rectangle brun par-dessus les vignettes. La petite couverture de livre de chaque vignette portait la classe `dac-livre`, qui est aussi celle du grand grimoire (1240 × 740 px en position absolue en mode grimoire). Elle s'appelle maintenant `dac-vignette-livre`, avec son propre style (couverture de cuir 64 × 84, icône dorée), identique dans les deux styles.
 - Test FoundyTest (nouveau monde `test-dnd5e`, système dnd5e copié) `s-dnd-carnets.mjs` : grimoire et cartographe, 3 vignettes à petite couverture, rien de géant, mise en page OK.
+
+## v0.11.0 (07/12/2026) — accueil commun aux mondes D&D (branche `accueil-commun`)
+Demande de Stéphane : un seul module pour ses deux campagnes D&D 5e, et les nouveautés de l'accueil Montagnes Hallucinées (coc7-accueil-une 0.4.3 à 0.5.5).
+- Identifiant conservé (`dnd5e-accueil-cercle-de-pierre`) pour garder les réglages des joueurs du Cercle ; titre « Écran d'accueil (Cercle de Pierre, Faerûn) ».
+- `habillage()` : réglage monde « Habillage » (automatique : « faerun » dans l'identifiant ou le titre du monde). Faerûn : textes par défaut de Faerûn, style par défaut cartographe (`styleDefaut` vide = selon l'habillage), pas d'habillage de classe automatique. Le module `dnd5e-accueil-faerun` n'était pas actif dans le monde Faerûn (aucun réglage à reprendre) : à désactiver / supprimer.
+- Mes compagnons (joueurs) : page Compagnie sans son personnage, « joué par » (personnage attribué en priorité), portrait en grand.
+- L'œil : réglage client `masquees` (chacun) ; `config.cachees` (MJ pour tous les joueurs) ; bouton « L'œil : pour mon écran / pour les joueurs » dans la mise en place du MJ, « Tout réafficher », « Tout montrer aux joueurs ».
+- Cartes : `config.cartesCachees`, bouton dans la vision, case « cachée » dans les réglages, ordre conservé à l'enregistrement, onglets rangés par glisser (MJ, HTML5 drag) ; pings par socket (`"socket": true`), Maj+clic MJ ouvre chez les joueurs.
+- Boîte à outils : Régie du MJ (`regie-gardien.api.ouvrir`). Macro « Écran d'accueil » (réglage `macroCreee`, icône `assets/macro-accueil.svg`, ajoutée au zip de release). Bouton Style flottant déplaçable (réglage client `boutonStyle`).
+- Lisibilité : séparateurs, ornements, chiffres romains des onglets d'habillage et petits titres des fanions de Faerûn plus contrastés.
+- Tests FoundyTest : `s-accueil-dnd-mj.mjs` (Cercle, MJ, 16 vérifications), `s-accueil-dnd-joueur.mjs` (Cercle, joueur, 9), `s-accueil-dnd-faerun.mjs` (Faerûn, 9) : tout OK, clics souris réels. Utilisateurs de test ajoutés dans les copies des mondes seulement.

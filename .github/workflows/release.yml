@@ -16,7 +16,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           jq --arg v "$VERSION" --arg dl "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/dnd5e-accueil-cercle-de-pierre.zip" \
             '.version = $v | .download = $dl' module.json > module.tmp && mv module.tmp module.json
-          zip -r dnd5e-accueil-cercle-de-pierre.zip module.json scripts styles fonts README.md LICENSE ETAT.md
+          zip -r dnd5e-accueil-cercle-de-pierre.zip module.json scripts styles fonts assets README.md LICENSE ETAT.md
       - name: Joindre à la release
         uses: softprops/action-gh-release@v2
         with:
